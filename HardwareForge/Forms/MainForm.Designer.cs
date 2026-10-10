@@ -1,4 +1,4 @@
-﻿namespace HardwareForge
+namespace HardwareForge
 {
     partial class MainForm
     {
