@@ -1,3 +1,6 @@
+using HardwareForge.Data;
+using Microsoft.EntityFrameworkCore;
+
 namespace HardwareForge
 {
     internal static class Program
@@ -11,6 +14,13 @@ namespace HardwareForge
             // To customize application configuration such as set high DPI settings or default font,
             // see https://aka.ms/applicationconfiguration.
             ApplicationConfiguration.Initialize();
+
+            using (var context = new AppDbContext())
+            {
+                context.Database.Migrate();
+                DataSeeder.Seed(context);
+            }
+
             Application.Run(new MainForm());
         }
     }
