@@ -1,5 +1,6 @@
 using HardwareForge.Data;
 using Microsoft.EntityFrameworkCore;
+using HardwareForge.Helpers;
 
 namespace HardwareForge
 {
@@ -15,13 +16,27 @@ namespace HardwareForge
             // see https://aka.ms/applicationconfiguration.
             ApplicationConfiguration.Initialize();
 
+
             using (var context = new AppDbContext())
             {
                 context.Database.Migrate();
                 DataSeeder.Seed(context);
+
+                MessageBox.Show(
+                BuildServiceTest.Run(context),
+                "BuildService Test",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+
+                MessageBox.Show(
+                    BackendSmokeTest.Run(context),
+                    "Hardware Forge - Backend Test",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
             }
 
             Application.Run(new MainForm());
+
         }
     }
 }
