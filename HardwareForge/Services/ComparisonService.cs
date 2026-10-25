@@ -14,7 +14,7 @@ public class ComparisonService
         _context = context;
     }
 
-    // Get CPUs ordered from strongest to weakest.
+    // CPUs ranked from strongest to weakest.
     public List<Cpu> GetCpusRankedByPerformance()
     {
         return _context.CPUs
@@ -23,7 +23,7 @@ public class ComparisonService
             .ToList();
     }
 
-    // Get GPUs ordered from strongest to weakest.
+    // GPUs ranked from strongest to weakest.
     public List<Gpu> GetGpusRankedByPerformance()
     {
         return _context.GPUs
@@ -52,11 +52,9 @@ public class ComparisonService
                 Brand = cpu.Brand ?? "Unknown",
                 BenchmarkScore = cpu.CpuBenchmark,
                 Price = cpu.Price,
-                PerformancePerDollar =
-                    cpu.Price > 0
-                        ? Math.Round(
-                            (decimal)cpu.CpuBenchmark / cpu.Price, 2)
-                        : null
+                PerformancePerDollar = cpu.Price > 0
+                    ? Math.Round((decimal)cpu.CpuBenchmark / cpu.Price, 2)
+                    : null
             })
             .ToList();
     }
@@ -81,16 +79,101 @@ public class ComparisonService
                 Brand = gpu.Brand ?? "Unknown",
                 BenchmarkScore = gpu.GpuBenchmark,
                 Price = gpu.Price,
-                PerformancePerDollar =
-                    gpu.Price > 0
-                        ? Math.Round(
-                            (decimal)gpu.GpuBenchmark / gpu.Price, 2)
-                        : null
+                PerformancePerDollar = gpu.Price > 0
+                    ? Math.Round((decimal)gpu.GpuBenchmark / gpu.Price, 2)
+                    : null
             })
             .ToList();
     }
 
-    // Create a comparison entry for a CPU + GPU build.
+    // Compare two complete builds.
+    public List<BuildComparisonResult> CompareBuilds(
+        int firstBuildId,
+        int secondBuildId)
+    {
+        var firstBuild = CreateBuildComparison(firstBuildId);
+        var secondBuild = CreateBuildComparison(secondBuildId);
+
+        return new List<BuildComparisonResult>
+        {
+            firstBuild,
+            secondBuild
+        };
+    }
+
+    // Prepare one build for comparison.
+    public BuildComparisonResult CreateBuildComparison(int buildId)
+    {
+        var build = _context.Builds
+            .AsNoTracking()
+            .FirstOrDefault(b => b.Id == buildId);
+
+        if (build == null)
+            throw new InvalidOperationException("Build not found.");
+
+        var components = _context.BuildComponents
+            .AsNoTracking()
+            .Where(c => c.BuildId == buildId)
+            .ToList();
+
+        var productIds = components
+            .Select(c => c.ProductId)
+            .Distinct()
+            .ToList();
+
+        var products = _context.Products
+            .AsNoTracking()
+            .Where(p => productIds.Contains(p.ProductId))
+            .ToDictionary(p => p.ProductId);
+
+        var cpus = _context.CPUs
+            .AsNoTracking()
+            .Where(cpu => productIds.Contains(cpu.ProductId))
+            .ToDictionary(cpu => cpu.ProductId);
+
+        var gpus = _context.GPUs
+            .AsNoTracking()
+            .Where(gpu => productIds.Contains(gpu.ProductId))
+            .ToDictionary(gpu => gpu.ProductId);
+
+        var result = new BuildComparisonResult
+        {
+            BuildId = build.Id,
+            BuildName = build.Name
+        };
+
+        foreach (var component in components)
+        {
+            if (!products.TryGetValue(component.ProductId, out var product))
+            {
+                throw new InvalidOperationException(
+                    $"Product not found: {component.ProductId}");
+            }
+
+            result.TotalPrice += product.Price * component.Quantity;
+
+            if (cpus.TryGetValue(product.ProductId, out var cpu))
+            {
+                result.CpuName = cpu.Name ?? "Unknown CPU";
+                result.CpuBenchmark = cpu.CpuBenchmark;
+                result.CpuPrice = cpu.Price * component.Quantity;
+            }
+
+            if (gpus.TryGetValue(product.ProductId, out var gpu))
+            {
+                result.GpuName = gpu.Name ?? "Unknown GPU";
+                result.GpuBenchmark = gpu.GpuBenchmark;
+                result.GpuPrice = gpu.Price * component.Quantity;
+            }
+        }
+
+        result.OtherComponentsPrice =
+            result.TotalPrice - result.CpuPrice - result.GpuPrice;
+
+        return result;
+    }
+
+    // Compare a CPU and GPU selection as a proposed combination.
     public BuildComparisonResult CompareBuild(
         string buildName,
         Cpu cpu,
@@ -106,14 +189,7 @@ public class ComparisonService
             CpuPrice = cpu.Price,
             GpuPrice = gpu.Price,
             TotalPrice = cpu.Price + gpu.Price,
-            CpuPerformancePerDollar =
-                cpu.Price > 0
-                    ? Math.Round((decimal)cpu.CpuBenchmark / cpu.Price, 2)
-                    : null,
-            GpuPerformancePerDollar =
-                gpu.Price > 0
-                    ? Math.Round((decimal)gpu.GpuBenchmark / gpu.Price, 2)
-                    : null
+            OtherComponentsPrice = 0
         };
     }
 }
@@ -140,17 +216,17 @@ public class GpuComparisonResult
 
 public class BuildComparisonResult
 {
+    public int BuildId { get; set; }
     public string BuildName { get; set; } = "";
-    public string CpuName { get; set; } = "";
-    public string GpuName { get; set; } = "";
 
-    public int CpuBenchmark { get; set; }
-    public int GpuBenchmark { get; set; }
+    public string? CpuName { get; set; }
+    public string? GpuName { get; set; }
+
+    public int? CpuBenchmark { get; set; }
+    public int? GpuBenchmark { get; set; }
 
     public decimal CpuPrice { get; set; }
     public decimal GpuPrice { get; set; }
+    public decimal OtherComponentsPrice { get; set; }
     public decimal TotalPrice { get; set; }
-
-    public decimal? CpuPerformancePerDollar { get; set; }
-    public decimal? GpuPerformancePerDollar { get; set; }
 }

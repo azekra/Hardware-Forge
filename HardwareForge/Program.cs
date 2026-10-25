@@ -20,6 +20,8 @@ namespace HardwareForge
                 context.Database.Migrate();
                 DataSeeder.Seed(context);
 
+               
+
             }
 
             Application.Run(new MainForm());
