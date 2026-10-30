@@ -11,40 +11,78 @@ public class ComparisonService
 
     public ComparisonService(AppDbContext context)
     {
-        _context = context;
+        _context = context ?? throw new ArgumentNullException(nameof(context));
     }
 
-    // CPUs ranked from strongest to weakest.
+    // ==========================================
+    // CPU RANKING
+    // ==========================================
+
+    // Strongest CPU first.
     public List<Cpu> GetCpusRankedByPerformance()
     {
         return _context.CPUs
             .AsNoTracking()
             .OrderByDescending(cpu => cpu.CpuBenchmark)
+            .ThenBy(cpu => cpu.Price)
             .ToList();
     }
 
-    // GPUs ranked from strongest to weakest.
+    // Best CPU performance per price.
+    public List<CpuComparisonResult> GetCpusRankedByValue()
+    {
+        return CompareCpus(
+            _context.CPUs
+                .AsNoTracking()
+                .Select(cpu => cpu.ProductId)
+                .ToList())
+            .OrderByDescending(cpu => cpu.PerformancePerDollar ?? -1)
+            .ThenByDescending(cpu => cpu.BenchmarkScore)
+            .ToList();
+    }
+
+    // ==========================================
+    // GPU RANKING
+    // ==========================================
+
+    // Strongest GPU first.
     public List<Gpu> GetGpusRankedByPerformance()
     {
         return _context.GPUs
             .AsNoTracking()
             .OrderByDescending(gpu => gpu.GpuBenchmark)
+            .ThenBy(gpu => gpu.Price)
             .ToList();
     }
 
-    // Compare selected CPUs.
+    // Best GPU performance per price.
+    public List<GpuComparisonResult> GetGpusRankedByValue()
+    {
+        return CompareGpus(
+            _context.GPUs
+                .AsNoTracking()
+                .Select(gpu => gpu.ProductId)
+                .ToList())
+            .OrderByDescending(gpu => gpu.PerformancePerDollar ?? -1)
+            .ThenByDescending(gpu => gpu.BenchmarkScore)
+            .ToList();
+    }
+
+    // ==========================================
+    // CPU COMPARISON
+    // ==========================================
+
     public List<CpuComparisonResult> CompareCpus(
         IEnumerable<string> productIds)
     {
-        var ids = productIds
-            .Where(id => !string.IsNullOrWhiteSpace(id))
-            .Distinct()
-            .ToList();
+        var ids = NormalizeProductIds(productIds);
+
+        if (ids.Count == 0)
+            return new List<CpuComparisonResult>();
 
         return _context.CPUs
             .AsNoTracking()
             .Where(cpu => ids.Contains(cpu.ProductId))
-            .OrderByDescending(cpu => cpu.CpuBenchmark)
             .Select(cpu => new CpuComparisonResult
             {
                 ProductId = cpu.ProductId,
@@ -56,22 +94,26 @@ public class ComparisonService
                     ? Math.Round((decimal)cpu.CpuBenchmark / cpu.Price, 2)
                     : null
             })
+            .OrderByDescending(cpu => cpu.BenchmarkScore)
+            .ThenBy(cpu => cpu.Price)
             .ToList();
     }
 
-    // Compare selected GPUs.
+    // ==========================================
+    // GPU COMPARISON
+    // ==========================================
+
     public List<GpuComparisonResult> CompareGpus(
         IEnumerable<string> productIds)
     {
-        var ids = productIds
-            .Where(id => !string.IsNullOrWhiteSpace(id))
-            .Distinct()
-            .ToList();
+        var ids = NormalizeProductIds(productIds);
+
+        if (ids.Count == 0)
+            return new List<GpuComparisonResult>();
 
         return _context.GPUs
             .AsNoTracking()
             .Where(gpu => ids.Contains(gpu.ProductId))
-            .OrderByDescending(gpu => gpu.GpuBenchmark)
             .Select(gpu => new GpuComparisonResult
             {
                 ProductId = gpu.ProductId,
@@ -83,8 +125,14 @@ public class ComparisonService
                     ? Math.Round((decimal)gpu.GpuBenchmark / gpu.Price, 2)
                     : null
             })
+            .OrderByDescending(gpu => gpu.BenchmarkScore)
+            .ThenBy(gpu => gpu.Price)
             .ToList();
     }
+
+    // ==========================================
+    // BUILD COMPARISON
+    // ==========================================
 
     // Compare two complete builds.
     public List<BuildComparisonResult> CompareBuilds(
@@ -104,6 +152,9 @@ public class ComparisonService
     // Prepare one build for comparison.
     public BuildComparisonResult CreateBuildComparison(int buildId)
     {
+        if (buildId <= 0)
+            throw new ArgumentException("Invalid build ID.", nameof(buildId));
+
         var build = _context.Builds
             .AsNoTracking()
             .FirstOrDefault(b => b.Id == buildId);
@@ -115,6 +166,21 @@ public class ComparisonService
             .AsNoTracking()
             .Where(c => c.BuildId == buildId)
             .ToList();
+
+        var result = new BuildComparisonResult
+        {
+            BuildId = build.Id,
+            BuildName = build.Name
+        };
+
+        if (components.Count == 0)
+            return result;
+
+        if (components.Any(c => c.Quantity <= 0))
+        {
+            throw new InvalidOperationException(
+                "Build contains an invalid component quantity.");
+        }
 
         var productIds = components
             .Select(c => c.ProductId)
@@ -136,12 +202,6 @@ public class ComparisonService
             .Where(gpu => productIds.Contains(gpu.ProductId))
             .ToDictionary(gpu => gpu.ProductId);
 
-        var result = new BuildComparisonResult
-        {
-            BuildId = build.Id,
-            BuildName = build.Name
-        };
-
         foreach (var component in components)
         {
             if (!products.TryGetValue(component.ProductId, out var product))
@@ -150,57 +210,101 @@ public class ComparisonService
                     $"Product not found: {component.ProductId}");
             }
 
-            result.TotalPrice += product.Price * component.Quantity;
+            decimal componentTotal =
+                product.Price * component.Quantity;
+
+            result.TotalPrice += componentTotal;
 
             if (cpus.TryGetValue(product.ProductId, out var cpu))
             {
                 result.CpuName = cpu.Name ?? "Unknown CPU";
                 result.CpuBenchmark = cpu.CpuBenchmark;
-                result.CpuPrice = cpu.Price * component.Quantity;
+                result.CpuPrice += componentTotal;
             }
 
             if (gpus.TryGetValue(product.ProductId, out var gpu))
             {
                 result.GpuName = gpu.Name ?? "Unknown GPU";
                 result.GpuBenchmark = gpu.GpuBenchmark;
-                result.GpuPrice = gpu.Price * component.Quantity;
+                result.GpuPrice += componentTotal;
             }
         }
 
         result.OtherComponentsPrice =
-            result.TotalPrice - result.CpuPrice - result.GpuPrice;
+            result.TotalPrice -
+            result.CpuPrice -
+            result.GpuPrice;
 
         return result;
     }
 
-    // Compare a CPU and GPU selection as a proposed combination.
+    // Compare a proposed CPU + GPU combination.
     public BuildComparisonResult CompareBuild(
         string buildName,
         Cpu cpu,
         Gpu gpu)
     {
+        ArgumentNullException.ThrowIfNull(cpu);
+        ArgumentNullException.ThrowIfNull(gpu);
+
+        if (cpu.Price < 0 || gpu.Price < 0)
+        {
+            throw new InvalidOperationException(
+                "Product prices cannot be negative.");
+        }
+
         return new BuildComparisonResult
         {
-            BuildName = buildName,
+            BuildName = string.IsNullOrWhiteSpace(buildName)
+                ? "New Build"
+                : buildName,
+
             CpuName = cpu.Name ?? "Unknown CPU",
             GpuName = gpu.Name ?? "Unknown GPU",
+
             CpuBenchmark = cpu.CpuBenchmark,
             GpuBenchmark = gpu.GpuBenchmark,
+
             CpuPrice = cpu.Price,
             GpuPrice = gpu.Price,
+
             TotalPrice = cpu.Price + gpu.Price,
             OtherComponentsPrice = 0
         };
     }
+
+    // ==========================================
+    // HELPER METHODS
+    // ==========================================
+
+    // Remove empty and duplicate product IDs.
+    private static List<string> NormalizeProductIds(
+        IEnumerable<string> productIds)
+    {
+        ArgumentNullException.ThrowIfNull(productIds);
+
+        return productIds
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Distinct()
+            .ToList();
+    }
 }
+
+// ==========================================
+// COMPARISON RESULT CLASSES
+// ==========================================
 
 public class CpuComparisonResult
 {
     public string ProductId { get; set; } = "";
     public string Name { get; set; } = "";
     public string Brand { get; set; } = "";
+
     public int BenchmarkScore { get; set; }
     public decimal Price { get; set; }
+
+    // Benchmark points per one unit of price.
+    // The original property name is preserved for compatibility.
     public decimal? PerformancePerDollar { get; set; }
 }
 
@@ -209,8 +313,11 @@ public class GpuComparisonResult
     public string ProductId { get; set; } = "";
     public string Name { get; set; } = "";
     public string Brand { get; set; } = "";
+
     public int BenchmarkScore { get; set; }
     public decimal Price { get; set; }
+
+    // Benchmark points per one unit of price.
     public decimal? PerformancePerDollar { get; set; }
 }
 
