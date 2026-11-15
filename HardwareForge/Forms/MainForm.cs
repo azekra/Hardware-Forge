@@ -15,6 +15,9 @@ namespace HardwareForge
         private readonly AppDbContext _context;
         private readonly ProductService _productService;
         private readonly ComparisonService _comparisonService;
+        private readonly BuildService _buildService;
+        private readonly BuildReportService _buildReportService;
+        private readonly CompatibilityService _compatibilityService;
 
         private Panel _contentPanel = null!;
         private TextBox _searchBox = null!;
@@ -30,6 +33,19 @@ namespace HardwareForge
         private DataGridView _comparisonGrid = null!;
         private Label _comparisonStatus = null!;
 
+        // My Builds page controls.
+        private Button _buildsButton = null!;
+        private TextBox _buildNameBox = null!;
+        private ComboBox _buildSelector = null!;
+        private ComboBox _buildCategoryBox = null!;
+        private ComboBox _buildProductBox = null!;
+        private NumericUpDown _buildQuantity = null!;
+        private DataGridView _buildComponentsGrid = null!;
+        private Label _buildStatusLabel = null!;
+        private Label _buildSubtotalLabel = null!;
+        private Label _buildKdvLabel = null!;
+        private Label _buildTotalLabel = null!;
+
         private string _currentPage = "Home";
 
         public MainForm()
@@ -39,6 +55,9 @@ namespace HardwareForge
             _context = new AppDbContext();
             _productService = new ProductService(_context);
             _comparisonService = new ComparisonService(_context);
+            _buildService = new BuildService(_context);
+            _buildReportService = new BuildReportService(_context);
+            _compatibilityService = new CompatibilityService(_context);
 
             // Create the Compare navigation button.
             _compareButton = new Button
@@ -57,6 +76,23 @@ namespace HardwareForge
             _compareButton.FlatAppearance.BorderSize = 0;
             SidebarPanel.Controls.Add(_compareButton);
 
+            // Create the My Builds navigation button.
+            _buildsButton = new Button
+            {
+                Text = "My Builds",
+                Name = "btnMyBuilds",
+                Font = new Font("Segoe UI", 12F, FontStyle.Bold),
+                Location = new Point(0, 189),
+                Size = new Size(SidebarPanel.Width, 59),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.White,
+                ForeColor = Color.Black,
+                Cursor = Cursors.Hand
+            };
+
+            _buildsButton.FlatAppearance.BorderSize = 0;
+            SidebarPanel.Controls.Add(_buildsButton);
+
             // Create the content area to the right of the sidebar.
             _contentPanel = new Panel
             {
@@ -69,6 +105,7 @@ namespace HardwareForge
 
             button1.Click += (_, _) => ShowHomePage();
             _compareButton.Click += (_, _) => ShowComparePage();
+            _buildsButton.Click += (_, _) => ShowBuildsPage();
 
             Resize += (_, _) => PositionContentPanel();
             FormClosed += (_, _) => _context.Dispose();
@@ -110,6 +147,7 @@ namespace HardwareForge
         private void ShowHomePage()
         {
             _currentPage = "Home";
+            _contentPanel.AutoScroll = false;
             _contentPanel.Controls.Clear();
 
             var topPanel = new Panel
@@ -386,6 +424,7 @@ namespace HardwareForge
         private void ShowComparePage()
         {
             _currentPage = "Compare";
+            _contentPanel.AutoScroll = false;
             _contentPanel.Controls.Clear();
 
             var title = new Label
@@ -893,6 +932,693 @@ namespace HardwareForge
         }
 
         // ---------------------------------------------------------
+        // MY BUILDS PAGE
+        // ---------------------------------------------------------
+
+        private void ShowBuildsPage()
+        {
+            _currentPage = "My Builds";
+            _contentPanel.Controls.Clear();
+            _contentPanel.AutoScroll = true;
+
+            var title = new Label
+            {
+                Text = "My Builds",
+                Font = new Font("Segoe UI", 22, FontStyle.Bold),
+                AutoSize = true,
+                Location = new Point(25, 18)
+            };
+
+            var description = new Label
+            {
+                Text = "Create a PC build, select its components and review the final price including 20% KDV.",
+                Font = new Font("Segoe UI", 9.5F),
+                AutoSize = true,
+                Location = new Point(28, 62)
+            };
+
+            var newBuildLabel = new Label
+            {
+                Text = "New build name",
+                AutoSize = true,
+                Location = new Point(28, 97)
+            };
+
+            _buildNameBox = new TextBox
+            {
+                Location = new Point(28, 120),
+                Width = 195,
+                Font = new Font("Segoe UI", 10)
+            };
+
+            var createButton = new Button
+            {
+                Text = "Create Build",
+                Location = new Point(233, 118),
+                Size = new Size(125, 32)
+            };
+
+            var savedBuildLabel = new Label
+            {
+                Text = "Saved builds",
+                AutoSize = true,
+                Location = new Point(385, 97)
+            };
+
+            _buildSelector = new ComboBox
+            {
+                Location = new Point(385, 120),
+                Width = 250,
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Font = new Font("Segoe UI", 10)
+            };
+
+            var renameButton = new Button
+            {
+                Text = "Rename",
+                Location = new Point(650, 118),
+                Size = new Size(95, 32)
+            };
+
+            var deleteBuildButton = new Button
+            {
+                Text = "Delete Build",
+                Location = new Point(755, 118),
+                Size = new Size(115, 32)
+            };
+
+            var categoryLabel = new Label
+            {
+                Text = "Component category",
+                AutoSize = true,
+                Location = new Point(28, 166)
+            };
+
+            _buildCategoryBox = new ComboBox
+            {
+                Location = new Point(28, 189),
+                Width = 165,
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Font = new Font("Segoe UI", 10)
+            };
+            _buildCategoryBox.Items.AddRange(new object[]
+            {
+                "CPU", "GPU", "Motherboard", "RAM", "SSD", "Monitor"
+            });
+            _buildCategoryBox.SelectedIndex = 0;
+
+            var productLabel = new Label
+            {
+                Text = "Product",
+                AutoSize = true,
+                Location = new Point(210, 166)
+            };
+
+            _buildProductBox = new ComboBox
+            {
+                Location = new Point(210, 189),
+                Width = 325,
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Font = new Font("Segoe UI", 10)
+            };
+
+            var quantityLabel = new Label
+            {
+                Text = "Quantity",
+                AutoSize = true,
+                Location = new Point(550, 166)
+            };
+
+            _buildQuantity = new NumericUpDown
+            {
+                Location = new Point(550, 189),
+                Width = 75,
+                Minimum = 1,
+                Maximum = 999,
+                Value = 1,
+                Font = new Font("Segoe UI", 10)
+            };
+
+            var addProductButton = new Button
+            {
+                Text = "Add Product",
+                Location = new Point(645, 187),
+                Size = new Size(125, 32),
+                Font = new Font("Segoe UI", 9.5F, FontStyle.Bold)
+            };
+
+            var componentsTitle = new Label
+            {
+                Text = "Build Components",
+                Font = new Font("Segoe UI", 13, FontStyle.Bold),
+                AutoSize = true,
+                Location = new Point(28, 238)
+            };
+
+            var updateQuantityButton = new Button
+            {
+                Text = "Update Quantity",
+                Location = new Point(220, 234),
+                Size = new Size(125, 30)
+            };
+
+            var replaceButton = new Button
+            {
+                Text = "Replace Selected",
+                Location = new Point(355, 234),
+                Size = new Size(135, 30)
+            };
+
+            var removeButton = new Button
+            {
+                Text = "Remove Selected",
+                Location = new Point(500, 234),
+                Size = new Size(135, 30)
+            };
+
+            _buildComponentsGrid = new DataGridView
+            {
+                Location = new Point(28, 290),
+                Size = new Size(Math.Max(700, _contentPanel.ClientSize.Width - 56),
+                    Math.Max(220, _contentPanel.ClientSize.Height - 420)),
+                Anchor = AnchorStyles.Top | AnchorStyles.Bottom |
+                         AnchorStyles.Left | AnchorStyles.Right,
+                ReadOnly = true,
+                AllowUserToAddRows = false,
+                AllowUserToDeleteRows = false,
+                AutoGenerateColumns = true,
+                AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
+                SelectionMode = DataGridViewSelectionMode.FullRowSelect,
+                MultiSelect = false,
+                RowHeadersVisible = false,
+                BackgroundColor = Color.White,
+                BorderStyle = BorderStyle.FixedSingle,
+                Font = new Font("Segoe UI", 9.5F)
+            };
+
+            _buildStatusLabel = new Label
+            {
+                Text = "Create a build or select one of your saved builds.",
+                AutoSize = true,
+                Location = new Point(28, 267),
+                ForeColor = Color.DimGray
+            };
+
+            _buildSubtotalLabel = CreateBuildSummaryLabel("Subtotal: 0.00 TL", 28);
+            _buildKdvLabel = CreateBuildSummaryLabel("KDV (20%): 0.00 TL", 300);
+            _buildTotalLabel = CreateBuildSummaryLabel("Total: 0.00 TL", 570);
+
+            // Keep the summary at the bottom when the form is resized.
+            int summaryY = Math.Max(600, _contentPanel.ClientSize.Height - 78);
+            _buildSubtotalLabel.Location = new Point(28, summaryY);
+            _buildKdvLabel.Location = new Point(300, summaryY);
+            _buildTotalLabel.Location = new Point(570, summaryY);
+            _buildSubtotalLabel.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
+            _buildKdvLabel.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
+            _buildTotalLabel.Anchor = AnchorStyles.Left | AnchorStyles.Bottom;
+
+            _contentPanel.Controls.Add(title);
+            _contentPanel.Controls.Add(description);
+            _contentPanel.Controls.Add(newBuildLabel);
+            _contentPanel.Controls.Add(_buildNameBox);
+            _contentPanel.Controls.Add(createButton);
+            _contentPanel.Controls.Add(savedBuildLabel);
+            _contentPanel.Controls.Add(_buildSelector);
+            _contentPanel.Controls.Add(renameButton);
+            _contentPanel.Controls.Add(deleteBuildButton);
+            _contentPanel.Controls.Add(categoryLabel);
+            _contentPanel.Controls.Add(_buildCategoryBox);
+            _contentPanel.Controls.Add(productLabel);
+            _contentPanel.Controls.Add(_buildProductBox);
+            _contentPanel.Controls.Add(quantityLabel);
+            _contentPanel.Controls.Add(_buildQuantity);
+            _contentPanel.Controls.Add(addProductButton);
+            _contentPanel.Controls.Add(componentsTitle);
+            _contentPanel.Controls.Add(updateQuantityButton);
+            _contentPanel.Controls.Add(replaceButton);
+            _contentPanel.Controls.Add(removeButton);
+            _contentPanel.Controls.Add(_buildComponentsGrid);
+            _contentPanel.Controls.Add(_buildStatusLabel);
+            _contentPanel.Controls.Add(_buildSubtotalLabel);
+            _contentPanel.Controls.Add(_buildKdvLabel);
+            _contentPanel.Controls.Add(_buildTotalLabel);
+
+            createButton.Click += (_, _) => CreateNewBuild();
+            renameButton.Click += (_, _) => RenameSelectedBuild();
+            deleteBuildButton.Click += (_, _) => DeleteSelectedBuild();
+            addProductButton.Click += (_, _) => AddSelectedProductToBuild();
+            updateQuantityButton.Click += (_, _) => UpdateSelectedComponentQuantity();
+            removeButton.Click += (_, _) => RemoveSelectedComponent();
+            replaceButton.Click += (_, _) => ReplaceSelectedComponent();
+
+            _buildSelector.SelectedIndexChanged += (_, _) => RefreshSelectedBuild();
+            _buildCategoryBox.SelectedIndexChanged += (_, _) => LoadBuildProducts();
+            _buildComponentsGrid.SelectionChanged += (_, _) => UpdateQuantityFromSelectedRow();
+
+            LoadBuildProducts();
+            LoadBuilds();
+        }
+
+        private Label CreateBuildSummaryLabel(string text, int x)
+        {
+            return new Label
+            {
+                Text = text,
+                Font = new Font("Segoe UI", 12, FontStyle.Bold),
+                AutoSize = true,
+                Location = new Point(x, 600)
+            };
+        }
+
+        private void LoadBuilds(int? selectedBuildId = null)
+        {
+            if (_buildSelector == null)
+                return;
+
+            var builds = _buildService.GetAllBuilds();
+            var options = builds.Select(build => new BuildOption
+            {
+                Id = build.Id,
+                Label = $"{build.Name} (#{build.Id})"
+            }).ToList();
+
+            _buildSelector.DataSource = null;
+            _buildSelector.DisplayMember = nameof(BuildOption.Label);
+            _buildSelector.DataSource = options;
+
+            if (options.Count == 0)
+            {
+                RefreshSelectedBuild();
+                return;
+            }
+
+            int index = selectedBuildId.HasValue
+                ? options.FindIndex(option => option.Id == selectedBuildId.Value)
+                : 0;
+
+            _buildSelector.SelectedIndex = index >= 0 ? index : 0;
+            RefreshSelectedBuild();
+        }
+
+        private int? GetSelectedBuildId()
+        {
+            return _buildSelector?.SelectedItem is BuildOption option
+                ? option.Id
+                : null;
+        }
+
+        private void RefreshSelectedBuild()
+        {
+            if (_currentPage != "My Builds" || _buildComponentsGrid == null)
+                return;
+
+            int? buildId = GetSelectedBuildId();
+            if (!buildId.HasValue)
+            {
+                _buildComponentsGrid.DataSource = null;
+                _buildSubtotalLabel.Text = "Subtotal: 0.00 TL";
+                _buildKdvLabel.Text = "KDV (20%): 0.00 TL";
+                _buildTotalLabel.Text = "Total: 0.00 TL";
+                _buildStatusLabel.Text = "No saved builds yet. Create your first build above.";
+                return;
+            }
+
+            try
+            {
+                var components = _buildService.GetComponents(buildId.Value);
+                var products = _productService.GetAllProducts()
+                    .ToDictionary(product => product.ProductId);
+
+                var rows = new List<BuildComponentRow>();
+                foreach (var component in components)
+                {
+                    if (!products.TryGetValue(component.ProductId, out var product))
+                    {
+                        throw new InvalidOperationException(
+                            $"Product not found: {component.ProductId}");
+                    }
+
+                    int? benchmark = product is Cpu cpu
+                        ? cpu.CpuBenchmark
+                        : product is Gpu gpu
+                            ? gpu.GpuBenchmark
+                            : null;
+
+                    rows.Add(new BuildComponentRow
+                    {
+                        ComponentId = component.Id,
+                        ProductId = product.ProductId,
+                        Category = GetProductCategory(product),
+                        Name = GetFallbackNameOrActual(product),
+                        Brand = string.IsNullOrWhiteSpace(product.Brand) ? "-" : product.Brand!,
+                        BenchmarkScore = benchmark,
+                        Quantity = component.Quantity,
+                        UnitPrice = product.Price,
+                        LineTotal = product.Price * component.Quantity
+                    });
+                }
+
+                _buildComponentsGrid.DataSource = null;
+                _buildComponentsGrid.DataSource = rows;
+
+                if (_buildComponentsGrid.Columns[nameof(BuildComponentRow.ComponentId)] != null)
+                    _buildComponentsGrid.Columns[nameof(BuildComponentRow.ComponentId)].Visible = false;
+
+                if (_buildComponentsGrid.Columns[nameof(BuildComponentRow.ProductId)] != null)
+                    _buildComponentsGrid.Columns[nameof(BuildComponentRow.ProductId)].HeaderText = "Product ID";
+                if (_buildComponentsGrid.Columns[nameof(BuildComponentRow.BenchmarkScore)] != null)
+                    _buildComponentsGrid.Columns[nameof(BuildComponentRow.BenchmarkScore)].HeaderText = "Benchmark";
+                if (_buildComponentsGrid.Columns[nameof(BuildComponentRow.UnitPrice)] != null)
+                    _buildComponentsGrid.Columns[nameof(BuildComponentRow.UnitPrice)].DefaultCellStyle.Format = "N2";
+                if (_buildComponentsGrid.Columns[nameof(BuildComponentRow.LineTotal)] != null)
+                    _buildComponentsGrid.Columns[nameof(BuildComponentRow.LineTotal)].DefaultCellStyle.Format = "N2";
+
+                var report = _buildReportService.GetReport(buildId.Value);
+                _buildSubtotalLabel.Text = $"Subtotal: {report.Subtotal:N2} TL";
+                _buildKdvLabel.Text = $"KDV ({report.KdvRate:P0}): {report.KdvAmount:N2} TL";
+                _buildTotalLabel.Text = $"Total: {report.Total:N2} TL";
+
+                _buildStatusLabel.Text = rows.Count == 0
+                    ? "This build is empty. Select products above to add components."
+                    : $"{report.BuildName}: {rows.Count} component type(s) saved.";
+            }
+            catch (Exception ex)
+            {
+                _buildStatusLabel.Text = "Could not load this build.";
+                MessageBox.Show(
+                    "Failed to load build details.\n\n" + ex.Message,
+                    "Hardware Forge - My Builds",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+        }
+
+        private void LoadBuildProducts()
+        {
+            if (_buildCategoryBox == null || _buildProductBox == null)
+                return;
+
+            string category = _buildCategoryBox.SelectedItem?.ToString() ?? "CPU";
+            var options = _productService.GetProductsByCategory(category)
+                .Select(product => new ProductOption
+                {
+                    Product = product,
+                    Label = $"{GetFallbackNameOrActual(product)} — {product.Price:N2} TL"
+                })
+                .ToList();
+
+            _buildProductBox.DataSource = null;
+            _buildProductBox.DisplayMember = nameof(ProductOption.Label);
+            _buildProductBox.DataSource = options;
+        }
+
+        private void CreateNewBuild()
+        {
+            try
+            {
+                var build = _buildService.CreateBuild(_buildNameBox.Text);
+                _buildNameBox.Clear();
+                LoadBuilds(build.Id);
+                _buildStatusLabel.Text = $"Build '{build.Name}' created successfully.";
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    ex.Message,
+                    "Create Build",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+            }
+        }
+
+        private void RenameSelectedBuild()
+        {
+            int? buildId = GetSelectedBuildId();
+            if (!buildId.HasValue)
+            {
+                MessageBox.Show("Select a build first.", "Rename Build",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            string newName = _buildNameBox.Text.Trim();
+            if (string.IsNullOrWhiteSpace(newName))
+            {
+                MessageBox.Show("Enter the new name in the New build name box.",
+                    "Rename Build", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            try
+            {
+                if (_buildService.RenameBuild(buildId.Value, newName))
+                {
+                    LoadBuilds(buildId.Value);
+                    _buildNameBox.Clear();
+                    _buildStatusLabel.Text = "Build renamed successfully.";
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Rename Build",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private void DeleteSelectedBuild()
+        {
+            int? buildId = GetSelectedBuildId();
+            if (!buildId.HasValue)
+            {
+                MessageBox.Show("Select a build first.", "Delete Build",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            var answer = MessageBox.Show(
+                "Delete this build and all its saved components?",
+                "Delete Build",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question);
+
+            if (answer != DialogResult.Yes)
+                return;
+
+            try
+            {
+                _buildService.DeleteBuild(buildId.Value);
+                LoadBuilds();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Delete Build",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void AddSelectedProductToBuild()
+        {
+            int? buildId = GetSelectedBuildId();
+            if (!buildId.HasValue)
+            {
+                MessageBox.Show("Create or select a build first.", "Add Product",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            if (_buildProductBox.SelectedItem is not ProductOption option)
+            {
+                MessageBox.Show("Select a product first.", "Add Product",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            try
+            {
+                EnsureBuildCompatibility(buildId.Value, option.Product, null);
+                _buildService.AddComponent(
+                    buildId.Value,
+                    option.Product.ProductId,
+                    Convert.ToInt32(_buildQuantity.Value));
+
+                RefreshSelectedBuild();
+                _buildStatusLabel.Text = $"Added {GetFallbackNameOrActual(option.Product)} to the build.";
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Cannot Add Component",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private BuildComponentRow? GetSelectedBuildComponent()
+        {
+            return _buildComponentsGrid?.CurrentRow?.DataBoundItem as BuildComponentRow;
+        }
+
+        private void UpdateQuantityFromSelectedRow()
+        {
+            var row = GetSelectedBuildComponent();
+            if (row == null || _buildQuantity == null)
+                return;
+
+            decimal quantity = Math.Min(_buildQuantity.Maximum,
+                Math.Max(_buildQuantity.Minimum, row.Quantity));
+            _buildQuantity.Value = quantity;
+        }
+
+        private void UpdateSelectedComponentQuantity()
+        {
+            int? buildId = GetSelectedBuildId();
+            var row = GetSelectedBuildComponent();
+            if (!buildId.HasValue || row == null)
+            {
+                MessageBox.Show("Select a component in the table first.", "Update Quantity",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            try
+            {
+                _buildService.UpdateComponentQuantity(
+                    buildId.Value, row.ComponentId, Convert.ToInt32(_buildQuantity.Value));
+                RefreshSelectedBuild();
+                _buildStatusLabel.Text = "Component quantity updated.";
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Update Quantity",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private void RemoveSelectedComponent()
+        {
+            int? buildId = GetSelectedBuildId();
+            var row = GetSelectedBuildComponent();
+            if (!buildId.HasValue || row == null)
+            {
+                MessageBox.Show("Select a component in the table first.", "Remove Component",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            try
+            {
+                _buildService.RemoveComponent(buildId.Value, row.ComponentId);
+                RefreshSelectedBuild();
+                _buildStatusLabel.Text = "Component removed from the build.";
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Remove Component",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void ReplaceSelectedComponent()
+        {
+            int? buildId = GetSelectedBuildId();
+            var row = GetSelectedBuildComponent();
+            if (!buildId.HasValue || row == null)
+            {
+                MessageBox.Show("Select a component in the table first.", "Replace Component",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            if (_buildProductBox.SelectedItem is not ProductOption option)
+            {
+                MessageBox.Show("Choose the replacement product above.", "Replace Component",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            try
+            {
+                var oldProduct = _productService.GetProductById(row.ProductId);
+                if (oldProduct == null)
+                    throw new InvalidOperationException("The selected component product no longer exists.");
+
+                if (!string.Equals(GetProductCategory(oldProduct), GetProductCategory(option.Product),
+                    StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidOperationException(
+                        "Replacement must be from the same category as the selected component.");
+                }
+
+                EnsureBuildCompatibility(buildId.Value, option.Product, row.ComponentId);
+                _buildService.ReplaceComponent(buildId.Value, row.ComponentId, option.Product.ProductId);
+                RefreshSelectedBuild();
+                _buildStatusLabel.Text = "Component replaced successfully.";
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Replace Component",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        // Check only the CPU <-> motherboard socket relationship.
+        private void EnsureBuildCompatibility(
+            int buildId,
+            Product candidate,
+            int? excludedComponentId)
+        {
+            var existingComponents = _buildService.GetComponents(buildId)
+                .Where(component => !excludedComponentId.HasValue ||
+                                    component.Id != excludedComponentId.Value)
+                .ToList();
+
+            var existingIds = existingComponents
+                .Select(component => component.ProductId)
+                .ToHashSet();
+
+            var existingProducts = _productService.GetAllProducts()
+                .Where(product => existingIds.Contains(product.ProductId))
+                .ToList();
+
+            if (candidate is Cpu candidateCpu)
+            {
+                foreach (var motherboard in existingProducts.OfType<Motherboard>())
+                {
+                    if (!_compatibilityService.AreCpuAndMotherboardCompatible(
+                        candidateCpu.ProductId, motherboard.ProductId))
+                    {
+                        throw new InvalidOperationException(
+                            $"Incompatible CPU and motherboard sockets: {candidateCpu.Socket} / {motherboard.Socket}.");
+                    }
+                }
+            }
+            else if (candidate is Motherboard candidateMotherboard)
+            {
+                foreach (var cpu in existingProducts.OfType<Cpu>())
+                {
+                    if (!_compatibilityService.AreCpuAndMotherboardCompatible(
+                        cpu.ProductId, candidateMotherboard.ProductId))
+                    {
+                        throw new InvalidOperationException(
+                            $"Incompatible CPU and motherboard sockets: {cpu.Socket} / {candidateMotherboard.Socket}.");
+                    }
+                }
+            }
+        }
+
+        private static string GetProductCategory(Product product)
+        {
+            return product switch
+            {
+                Cpu => "CPU",
+                Gpu => "GPU",
+                Motherboard => "Motherboard",
+                Ram => "RAM",
+                Ssd => "SSD",
+                HardwareForge.Models.Monitor => "Monitor",
+                _ => "Other"
+            };
+        }
+
+        // ---------------------------------------------------------
         // PRODUCT DETAILS
         // ---------------------------------------------------------
 
@@ -1004,6 +1730,25 @@ namespace HardwareForge
         {
             public Product Product { get; set; } = null!;
             public string Label { get; set; } = "";
+        }
+
+        private class BuildOption
+        {
+            public int Id { get; set; }
+            public string Label { get; set; } = "";
+        }
+
+        private class BuildComponentRow
+        {
+            public int ComponentId { get; set; }
+            public string ProductId { get; set; } = "";
+            public string Category { get; set; } = "";
+            public string Name { get; set; } = "";
+            public string Brand { get; set; } = "";
+            public int? BenchmarkScore { get; set; }
+            public int Quantity { get; set; }
+            public decimal UnitPrice { get; set; }
+            public decimal LineTotal { get; set; }
         }
 
         private class ComparisonRow
