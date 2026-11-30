@@ -508,6 +508,185 @@ public class BackendTestRunner
                             "Final total including KDV is incorrect.");
                 });
 
+                // Test CPU/Motherboard compatibility enforcement
+                if (secondCpu != null)
+                {
+                    Test("Reject incompatible CPU", () =>
+                    {
+                        // Find a motherboard with a different socket than secondCpu
+                        var incompatibleBoard = motherboards.FirstOrDefault(m =>
+                            !string.IsNullOrWhiteSpace(secondCpu.Socket) &&
+                            !string.IsNullOrWhiteSpace(m.Socket) &&
+                            !string.Equals(
+                                secondCpu.Socket.Trim(),
+                                m.Socket.Trim(),
+                                StringComparison.OrdinalIgnoreCase));
+
+                        if (incompatibleBoard == null)
+                            throw new NotSupportedException(
+                                "No incompatible motherboard available for testing.");
+
+                        // Create a test build with the incompatible board
+                        var stamp = DateTime.Now.ToString("yyyyMMddHHmmssfff");
+                        var testBuild = buildService.CreateBuild(
+                            $"BACKEND_TEST_INCOMP_{stamp}");
+
+                        try
+                        {
+                            // Add the incompatible board
+                            buildService.AddComponent(
+                                testBuild.Id, incompatibleBoard.ProductId, 1);
+
+                            // Try to add the incompatible CPU - should throw
+                            bool exceptionThrown = false;
+                            try
+                            {
+                                buildService.AddComponent(
+                                    testBuild.Id, secondCpu.ProductId, 1);
+                            }
+                            catch (InvalidOperationException ex)
+                            {
+                                if (ex.Message.Contains("Incompatible"))
+                                    exceptionThrown = true;
+                                else
+                                    throw;
+                            }
+
+                            if (!exceptionThrown)
+                                throw new InvalidOperationException(
+                                    "Incompatible CPU was allowed when it should have been rejected.");
+                        }
+                        finally
+                        {
+                            buildService.DeleteBuild(testBuild.Id);
+                        }
+                    });
+                }
+
+                // Test multiple CPU prevention
+                if (secondCpu != null)
+                {
+                    Test("Reject multiple different CPUs", () =>
+                    {
+                        var stamp = DateTime.Now.ToString("yyyyMMddHHmmssfff");
+                        var testBuild = buildService.CreateBuild(
+                            $"BACKEND_TEST_MULTI_CPU_{stamp}");
+
+                        try
+                        {
+                            // Add first CPU
+                            buildService.AddComponent(
+                                testBuild.Id, compatibleCpu.ProductId, 1);
+
+                            // Try to add a different CPU - should throw
+                            bool exceptionThrown = false;
+                            try
+                            {
+                                buildService.AddComponent(
+                                    testBuild.Id, secondCpu.ProductId, 1);
+                            }
+                            catch (InvalidOperationException ex)
+                            {
+                                if (ex.Message.Contains("Only one CPU"))
+                                    exceptionThrown = true;
+                                else
+                                    throw;
+                            }
+
+                            if (!exceptionThrown)
+                                throw new InvalidOperationException(
+                                    "Multiple different CPUs were allowed when only one should be permitted.");
+                        }
+                        finally
+                        {
+                            buildService.DeleteBuild(testBuild.Id);
+                        }
+                    });
+                }
+
+                // Test multiple Motherboard prevention
+                if (motherboards.Count > 1)
+                {
+                    Test("Reject multiple different motherboards", () =>
+                    {
+                        var firstBoard = motherboards.FirstOrDefault();
+                        var secondBoard = motherboards.FirstOrDefault(m =>
+                            m.ProductId != firstBoard?.ProductId);
+
+                        if (secondBoard == null)
+                            throw new NotSupportedException(
+                                "A second different motherboard is needed for testing.");
+
+                        var stamp = DateTime.Now.ToString("yyyyMMddHHmmssfff");
+                        var testBuild = buildService.CreateBuild(
+                            $"BACKEND_TEST_MULTI_MB_{stamp}");
+
+                        try
+                        {
+                            // Add first motherboard
+                            buildService.AddComponent(
+                                testBuild.Id, firstBoard.ProductId, 1);
+
+                            // Try to add a different motherboard - should throw
+                            bool exceptionThrown = false;
+                            try
+                            {
+                                buildService.AddComponent(
+                                    testBuild.Id, secondBoard.ProductId, 1);
+                            }
+                            catch (InvalidOperationException ex)
+                            {
+                                if (ex.Message.Contains("Only one motherboard"))
+                                    exceptionThrown = true;
+                                else
+                                    throw;
+                            }
+
+                            if (!exceptionThrown)
+                                throw new InvalidOperationException(
+                                    "Multiple different motherboards were allowed when only one should be permitted.");
+                        }
+                        finally
+                        {
+                            buildService.DeleteBuild(testBuild.Id);
+                        }
+                    });
+                }
+
+                // Test duplicate product quantity increment (adding same product twice)
+                Test("Increment quantity when adding duplicate product", () =>
+                {
+                    var stamp = DateTime.Now.ToString("yyyyMMddHHmmssfff");
+                    var testBuild = buildService.CreateBuild(
+                        $"BACKEND_TEST_DUP_QTY_{stamp}");
+
+                    try
+                    {
+                        var testProduct = products.FirstOrDefault();
+                        if (testProduct == null)
+                            throw new InvalidOperationException("No product available for testing.");
+
+                        // Add product with quantity 2
+                        buildService.AddComponent(
+                            testBuild.Id, testProduct.ProductId, 2);
+
+                        // Add same product with quantity 3
+                        buildService.AddComponent(
+                            testBuild.Id, testProduct.ProductId, 3);
+
+                        var components = buildService.GetComponents(testBuild.Id);
+                        var component = components.FirstOrDefault();
+
+                        if (component == null || component.Quantity != 5)
+                            throw new InvalidOperationException(
+                                $"Expected quantity 5, got {component?.Quantity ?? 0}.");
+                    }
+                    finally
+                    {
+                        buildService.DeleteBuild(testBuild.Id);
+                    }
+                });
+
                 Test("Remove a component", () =>
                 {
                     var component = buildService
