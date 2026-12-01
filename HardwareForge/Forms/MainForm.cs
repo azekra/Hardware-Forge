@@ -93,6 +93,23 @@ namespace HardwareForge
             _buildsButton.FlatAppearance.BorderSize = 0;
             SidebarPanel.Controls.Add(_buildsButton);
 
+            // Create the AI Advisor navigation button.
+            var aiAdvisorButton = new Button
+            {
+                Text = "AI Advisor",
+                Name = "btnAIAdvisor",
+                Font = new Font("Segoe UI", 12F, FontStyle.Bold),
+                Location = new Point(0, 248),
+                Size = new Size(SidebarPanel.Width, 59),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.White,
+                ForeColor = Color.Black,
+                Cursor = Cursors.Hand
+            };
+
+            aiAdvisorButton.FlatAppearance.BorderSize = 0;
+            SidebarPanel.Controls.Add(aiAdvisorButton);
+
             // Create the content area to the right of the sidebar.
             _contentPanel = new Panel
             {
@@ -106,6 +123,7 @@ namespace HardwareForge
             button1.Click += (_, _) => ShowHomePage();
             _compareButton.Click += (_, _) => ShowComparePage();
             _buildsButton.Click += (_, _) => ShowBuildsPage();
+            aiAdvisorButton.Click += (_, _) => ShowAIAdvisorPage();
 
             Resize += (_, _) => PositionContentPanel();
             FormClosed += (_, _) => _context.Dispose();

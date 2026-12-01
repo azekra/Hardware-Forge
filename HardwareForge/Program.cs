@@ -27,13 +27,16 @@ namespace HardwareForge
                     var runner = new BackendTestRunner();
                     string report = runner.RunAll(context);
 
-                    MessageBox.Show(
-                        report,
-                        "Hardware Forge - Backend Test Results",
-                        MessageBoxButtons.OK,
-                        report.Contains("FAIL")
-                            ? MessageBoxIcon.Warning
-                            : MessageBoxIcon.Information);
+                    string reportPath = Path.Combine(
+                        AppContext.BaseDirectory,
+                        "backend-test-results.txt");
+
+                    File.WriteAllText(reportPath, report);
+                    Environment.ExitCode = report
+                        .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
+                        .Any(line => line.StartsWith("FAIL", StringComparison.OrdinalIgnoreCase))
+                        ? 1
+                        : 0;
 
                     return;
                 }

@@ -14,6 +14,8 @@ public class ProductService
         _context = context;
     }
 
+    internal AppDbContext DatabaseContext => _context;
+
     // Get all products.
     public List<Product> GetAllProducts()
     {

@@ -1,4 +1,4 @@
-﻿
+
 using HardwareForge.Data;
 using HardwareForge.Models;
 
@@ -707,6 +707,486 @@ public class BackendTestRunner
                             "Component still exists after removal.");
                     }
                 });
+
+                Test("AI recommendation validation", () =>
+                {
+                    var cpu = cpus.FirstOrDefault();
+                    var motherboard = motherboards.FirstOrDefault();
+                    if (cpu == null || motherboard == null)
+                        throw new InvalidOperationException("CPU and motherboard data is required.");
+
+                    var compatibilityService = new CompatibilityService(context);
+                    var advisor = new AIAdvisorService(
+                        new FakeAIResponseProvider($"{{\"message\":\"test\",\"recommendations\":[{{\"productId\":\"{cpu.ProductId}\",\"category\":\"cpu\",\"price\":0}}]}}"),
+                        productService,
+                        comparisonService,
+                        compatibilityService);
+
+                    var result = advisor.ProcessMessageAsync(new AIAdvisorRequest
+                    {
+                        Message = "Recommend a CPU"
+                    }).GetAwaiter().GetResult();
+
+                    if (result.ValidatedRecommendations.Count != 1 ||
+                        result.DatabaseTotal != cpu.Price ||
+                        result.ValidatedRecommendations[0].Name != cpu.Name)
+                    {
+                        throw new InvalidOperationException("Database product values were not used for validation.");
+                    }
+                });
+
+                Test("Reject invalid AI product ID", () =>
+                {
+                    var advisor = new AIAdvisorService(
+                        new FakeAIResponseProvider("{\"recommendations\":[{\"productId\":\"DOES_NOT_EXIST\",\"category\":\"cpu\"}]}"),
+                        productService,
+                        comparisonService,
+                        new CompatibilityService(context));
+
+                    var result = advisor.ProcessMessageAsync(new AIAdvisorRequest { Message = "Recommend hardware" })
+                        .GetAwaiter().GetResult();
+
+                    if (!result.RejectedRecommendations.ContainsKey("DOES_NOT_EXIST") ||
+                        result.ValidatedRecommendations.Count != 0)
+                    {
+                        throw new InvalidOperationException("An unknown product ID was accepted.");
+                    }
+                });
+
+                Test("Reject incorrect AI product category", () =>
+                {
+                    var product = gpus.FirstOrDefault();
+                    if (product == null)
+                        throw new InvalidOperationException("No product available for testing.");
+
+                    var advisor = new AIAdvisorService(
+                        new FakeAIResponseProvider($"{{\"recommendations\":[{{\"productId\":\"{product.ProductId}\",\"category\":\"cpu\"}}]}}"),
+                        productService,
+                        comparisonService,
+                        new CompatibilityService(context));
+
+                    var result = advisor.ProcessMessageAsync(new AIAdvisorRequest { Message = "Recommend hardware" })
+                        .GetAwaiter().GetResult();
+
+                    if (result.ValidatedRecommendations.Count != 0 ||
+                        !result.RejectedRecommendations.ContainsKey(product.ProductId))
+                    {
+                        throw new InvalidOperationException("A product with an incorrect category was accepted.");
+                    }
+                });
+
+                Test("Validate compatible CPU and motherboard", () =>
+                {
+                    var pair = cpus.SelectMany(c => motherboards,
+                        (c, m) => new { Cpu = c, Motherboard = m })
+                        .FirstOrDefault(p => compatibilityService.AreCpuAndMotherboardCompatible(
+                            p.Cpu.ProductId, p.Motherboard.ProductId));
+                    if (pair == null)
+                        throw new InvalidOperationException("No compatible CPU/motherboard pair exists in seed data.");
+
+                    var advisor = new AIAdvisorService(
+                        new FakeAIResponseProvider($"{{\"recommendations\":[{{\"productId\":\"{pair.Cpu.ProductId}\",\"category\":\"cpu\"}},{{\"productId\":\"{pair.Motherboard.ProductId}\",\"category\":\"motherboard\"}}]}}"),
+                        productService,
+                        comparisonService,
+                        compatibilityService);
+                    var result = advisor.ProcessMessageAsync(new AIAdvisorRequest { Message = "Build a PC" })
+                        .GetAwaiter().GetResult();
+
+                    if (result.IsCompatible != true || !result.IncludesRecommendations)
+                        throw new InvalidOperationException("A compatible CPU/motherboard pair was rejected.");
+                });
+
+                Test("Reject incompatible CPU and motherboard", () =>
+                {
+                    var pair = cpus.SelectMany(c => motherboards,
+                        (c, m) => new { Cpu = c, Motherboard = m })
+                        .FirstOrDefault(p => !compatibilityService.AreCpuAndMotherboardCompatible(
+                            p.Cpu.ProductId, p.Motherboard.ProductId));
+                    if (pair == null)
+                        throw new InvalidOperationException("No incompatible CPU/motherboard pair exists in seed data.");
+
+                    var advisor = new AIAdvisorService(
+                        new FakeAIResponseProvider($"{{\"recommendations\":[{{\"productId\":\"{pair.Cpu.ProductId}\",\"category\":\"cpu\"}},{{\"productId\":\"{pair.Motherboard.ProductId}\",\"category\":\"motherboard\"}}]}}"),
+                        productService,
+                        comparisonService,
+                        compatibilityService);
+                    var result = advisor.ProcessMessageAsync(new AIAdvisorRequest { Message = "Build a PC" })
+                        .GetAwaiter().GetResult();
+
+                    if (result.IsCompatible != false || result.IncludesRecommendations)
+                        throw new InvalidOperationException("An incompatible CPU/motherboard pair was accepted.");
+                });
+
+                Test("Enforce budget using database prices", () =>
+                {
+                    var product = products.OrderBy(p => p.Price).First();
+                    var advisor = new AIAdvisorService(
+                        new FakeAIResponseProvider($"{{\"recommendations\":[{{\"productId\":\"{product.ProductId}\",\"category\":\"{GetCategory(product)}\",\"price\":0}}]}}"),
+                        productService,
+                        comparisonService,
+                        new CompatibilityService(context));
+                    var result = advisor.ProcessMessageAsync(new AIAdvisorRequest
+                    {
+                        Message = "Stay within budget",
+                        Budget = product.Price - 0.01m
+                    }).GetAwaiter().GetResult();
+
+                    if (result.DatabaseTotal != product.Price || result.IsWithinBudget != false || result.IncludesRecommendations)
+                        throw new InvalidOperationException("The database total or budget rejection is incorrect.");
+                });
+
+                Test("Allow recommendations without a budget", () =>
+                {
+                    var product = products.First();
+                    var advisor = new AIAdvisorService(
+                        new FakeAIResponseProvider($"{{\"recommendations\":[{{\"productId\":\"{product.ProductId}\",\"category\":\"{GetCategory(product)}\"}}]}}"),
+                        productService,
+                        comparisonService,
+                        new CompatibilityService(context));
+                    var result = advisor.ProcessMessageAsync(new AIAdvisorRequest { Message = "Recommend hardware" })
+                        .GetAwaiter().GetResult();
+
+                    if (result.IsWithinBudget != null || !result.IncludesRecommendations)
+                        throw new InvalidOperationException("A recommendation without a budget was not accepted.");
+                });
+
+                Test("Reject empty or malformed AI recommendations", () =>
+                {
+                    foreach (var fakeResponse in new[] { string.Empty, "not-json", "{\"recommendations\":[]}" })
+                    {
+                        var advisor = new AIAdvisorService(
+                            new FakeAIResponseProvider(fakeResponse),
+                            productService,
+                            comparisonService,
+                            new CompatibilityService(context));
+                        var result = advisor.ProcessMessageAsync(new AIAdvisorRequest { Message = "Recommend hardware" })
+                            .GetAwaiter().GetResult();
+
+                        if (string.IsNullOrWhiteSpace(result.Error))
+                            throw new InvalidOperationException("Malformed AI recommendation was not reported.");
+                    }
+                });
+
+                Test("AI product context includes all 6 supported categories", () =>
+                {
+                    var advisor = new AIAdvisorService(
+                        new FakeAIResponseProvider("{\"recommendations\":[]}"),
+                        productService,
+                        comparisonService,
+                        compatibilityService);
+
+                    string contextInfo = advisor.BuildContextInformation("gaming build");
+                    foreach (var cat in new[] { "CPU", "GPU", "MOTHERBOARD", "RAM", "SSD", "MONITOR" })
+                    {
+                        if (!contextInfo.Contains($"[{cat}]", StringComparison.Ordinal))
+                            throw new InvalidOperationException($"Context information is missing category {cat}.");
+                    }
+
+                    // Verify real product IDs and prices from each category appear
+                    foreach (var cat in new[] { "cpu", "gpu", "motherboard", "ram", "ssd", "monitor" })
+                    {
+                        var first = productService.GetProductsByCategory(cat).FirstOrDefault();
+                        if (first != null && !contextInfo.Contains(first.ProductId, StringComparison.Ordinal))
+                            throw new InvalidOperationException($"Context information is missing product ID '{first.ProductId}' for {cat}.");
+                    }
+                });
+
+                Test("Consecutive AI chat messages preserve context and history", () =>
+                {
+                    var capturingProvider = new CapturingAIResponseProvider(
+                        $"{{\"message\":\"Turn response\",\"recommendations\":[{{\"productId\":\"{compatibleCpu.ProductId}\",\"category\":\"cpu\"}}]}}");
+
+                    var advisor = new AIAdvisorService(
+                        capturingProvider,
+                        productService,
+                        comparisonService,
+                        compatibilityService);
+
+                    var turn1 = advisor.ProcessMessageAsync(new AIAdvisorRequest
+                    {
+                        Message = "Recommend a gaming CPU",
+                        Language = "tr",
+                        Budget = 2000m,
+                        UseCase = "gaming"
+                    }).GetAwaiter().GetResult();
+
+                    if (turn1.Error != null)
+                        throw new InvalidOperationException($"Turn 1 failed: {turn1.Error}");
+
+                    var turn2 = advisor.ProcessMessageAsync(new AIAdvisorRequest
+                    {
+                        Message = "Now keep my budget and suggest a compatible motherboard"
+                    }).GetAwaiter().GetResult();
+
+                    if (turn2.Error != null)
+                        throw new InvalidOperationException($"Turn 2 failed: {turn2.Error}");
+
+                    var history = advisor.GetHistory();
+                    if (history.Count != 4)
+                        throw new InvalidOperationException($"Expected 4 history messages, got {history.Count}.");
+
+                    if (advisor.CurrentLanguage != "tr" || advisor.CurrentBudget != 2000m || advisor.CurrentUseCase != "gaming")
+                        throw new InvalidOperationException("AIAdvisorContext did not preserve language, budget, or use case across turns.");
+
+                    if (capturingProvider.CapturedPrompts.Count != 2 ||
+                        !capturingProvider.CapturedPrompts[1].Contains("Recommend a gaming CPU", StringComparison.Ordinal))
+                    {
+                        throw new InvalidOperationException("Second prompt did not include prior conversation history.");
+                    }
+                });
+
+                Test("Add single and all validated AI recommendations to My Builds", () =>
+                {
+                    var ram = productService.GetProductsByCategory("ram").FirstOrDefault();
+                    var ssd = productService.GetProductsByCategory("ssd").FirstOrDefault();
+                    var monitor = productService.GetProductsByCategory("monitor").FirstOrDefault();
+                    if (ram == null || ssd == null || monitor == null)
+                        throw new InvalidOperationException("RAM, SSD, and Monitor seed data required.");
+
+                    var json = $"{{\"message\":\"Full build\",\"recommendations\":[" +
+                               $"{{\"productId\":\"{compatibleCpu.ProductId}\",\"category\":\"cpu\"}}," +
+                               $"{{\"productId\":\"{compatibleBoard.ProductId}\",\"category\":\"motherboard\"}}," +
+                               $"{{\"productId\":\"{firstGpu.ProductId}\",\"category\":\"gpu\"}}," +
+                               $"{{\"productId\":\"{ram.ProductId}\",\"category\":\"ram\"}}," +
+                               $"{{\"productId\":\"{ssd.ProductId}\",\"category\":\"ssd\"}}," +
+                               $"{{\"productId\":\"{monitor.ProductId}\",\"category\":\"monitor\"}}]}}";
+
+                    var advisor = new AIAdvisorService(
+                        new FakeAIResponseProvider(json),
+                        productService,
+                        comparisonService,
+                        compatibilityService);
+
+                    var result = advisor.ProcessMessageAsync(new AIAdvisorRequest { Message = "Full build" })
+                        .GetAwaiter().GetResult();
+
+                    if (result.ValidatedRecommendations.Count != 6 || result.IsCompatible != true)
+                        throw new InvalidOperationException("Expected 6 compatible validated recommendations.");
+
+                    var tempSingleBuild = buildService.CreateBuild($"AI_SINGLE_TEST_{Guid.NewGuid():N}");
+                    var tempBulkBuild = buildService.CreateBuild($"AI_BULK_TEST_{Guid.NewGuid():N}");
+                    try
+                    {
+                        // Single add
+                        buildService.AddComponent(tempSingleBuild.Id, result.ValidatedRecommendations[0].ProductId, 1);
+                        if (buildService.GetComponents(tempSingleBuild.Id).Count != 1)
+                            throw new InvalidOperationException("Single AI recommendation was not added to build.");
+
+                        // Add all
+                        foreach (var rec in result.ValidatedRecommendations)
+                        {
+                            buildService.AddComponent(tempBulkBuild.Id, rec.ProductId, 1);
+                        }
+
+                        var bulkComponents = buildService.GetComponents(tempBulkBuild.Id);
+                        if (bulkComponents.Count != 6)
+                            throw new InvalidOperationException($"Expected 6 components in bulk build, got {bulkComponents.Count}.");
+
+                        decimal bulkTotal = buildService.CalculateTotal(tempBulkBuild.Id);
+                        if (bulkTotal != result.DatabaseTotal)
+                            throw new InvalidOperationException("Bulk build total does not match validated database total.");
+                    }
+                    finally
+                    {
+                        buildService.DeleteBuild(tempSingleBuild.Id);
+                        buildService.DeleteBuild(tempBulkBuild.Id);
+                    }
+                });
+
+                Test("OpenRouterService parses OpenAI-compatible response with Bearer auth", () =>
+                {
+                    string expectedJson = $"{{\"message\":\"OpenRouter pick\",\"recommendations\":[{{\"productId\":\"{compatibleCpu.ProductId}\",\"category\":\"cpu\"}}]}}";
+                    string escapedJson = System.Text.Json.JsonSerializer.Serialize(expectedJson);
+                    string fakeHttpBody = $"{{\"choices\":[{{\"message\":{{\"role\":\"assistant\",\"content\":{escapedJson}}}}}]}}";
+
+                    var handler = new FakeHttpMessageHandler((req, _) =>
+                    {
+                        if (req.RequestUri?.ToString() != "https://openrouter.ai/api/v1/chat/completions")
+                            throw new InvalidOperationException($"Unexpected OpenRouter URI: {req.RequestUri}");
+                        if (req.Headers.Authorization?.Scheme != "Bearer" || req.Headers.Authorization?.Parameter != "test-openrouter-key")
+                            throw new InvalidOperationException("Missing or invalid Authorization: Bearer header.");
+                        string body = req.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+                        if (!body.Contains("\"model\":\"openrouter/free\"", StringComparison.Ordinal))
+                            throw new InvalidOperationException("OpenRouter request did not specify openrouter/free model.");
+
+                        return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                        {
+                            Content = new StringContent(fakeHttpBody, System.Text.Encoding.UTF8, "application/json")
+                        };
+                    });
+
+                    var openRouter = new OpenRouterService(handler, "test-openrouter-key");
+                    var gemini = new GeminiService(new FakeHttpMessageHandler((_, _) => throw new InvalidOperationException("Fallback should not be called.")), null);
+                    var advisor = new AIAdvisorService(
+                        new FallbackAIResponseProvider(openRouter, gemini),
+                        productService,
+                        comparisonService,
+                        compatibilityService);
+
+                    var result = advisor.ProcessMessageAsync(new AIAdvisorRequest { Message = "Recommend a CPU" })
+                        .GetAwaiter().GetResult();
+
+                    if (result.Error != null || result.ValidatedRecommendations.Count != 1 || result.ValidatedRecommendations[0].ProductId != compatibleCpu.ProductId)
+                        throw new InvalidOperationException($"OpenRouter integration failed: {result.Error}");
+                });
+
+                Test("Fallback to Gemini on OpenRouter transient 503 error", () =>
+                {
+                    string expectedJson = $"{{\"message\":\"Gemini fallback\",\"recommendations\":[{{\"productId\":\"{compatibleCpu.ProductId}\",\"category\":\"cpu\"}}]}}";
+                    string escapedJson = System.Text.Json.JsonSerializer.Serialize(expectedJson);
+                    string fakeGeminiBody = $"{{\"candidates\":[{{\"content\":{{\"parts\":[{{\"text\":{escapedJson}}}]}}}}]}}";
+
+                    var openRouterHandler = new FakeHttpMessageHandler((_, _) =>
+                        new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable)
+                        {
+                            Content = new StringContent("{\"error\":\"Service unavailable\"}")
+                        });
+
+                    bool geminiCalled = false;
+                    var geminiHandler = new FakeHttpMessageHandler((req, _) =>
+                    {
+                        geminiCalled = true;
+                        if (!req.Headers.Contains("x-goog-api-key"))
+                            throw new InvalidOperationException("Missing x-goog-api-key header on Gemini request.");
+                        return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                        {
+                            Content = new StringContent(fakeGeminiBody, System.Text.Encoding.UTF8, "application/json")
+                        };
+                    });
+
+                    var advisor = new AIAdvisorService(
+                        new FallbackAIResponseProvider(
+                            new OpenRouterService(openRouterHandler, "test-openrouter-key"),
+                            new GeminiService(geminiHandler, "test-gemini-key")),
+                        productService,
+                        comparisonService,
+                        compatibilityService);
+
+                    var result = advisor.ProcessMessageAsync(new AIAdvisorRequest { Message = "Recommend a CPU" })
+                        .GetAwaiter().GetResult();
+
+                    if (!geminiCalled || result.Error != null || result.ValidatedRecommendations.Count != 1)
+                        throw new InvalidOperationException($"Gemini fallback failed: {result.Error}");
+                });
+
+                Test("Use Gemini when OpenRouter key is missing", () =>
+                {
+                    string expectedJson = $"{{\"message\":\"Gemini only\",\"recommendations\":[{{\"productId\":\"{compatibleCpu.ProductId}\",\"category\":\"cpu\"}}]}}";
+                    string escapedJson = System.Text.Json.JsonSerializer.Serialize(expectedJson);
+                    string fakeGeminiBody = $"{{\"candidates\":[{{\"content\":{{\"parts\":[{{\"text\":{escapedJson}}}]}}}}]}}";
+
+                    var openRouter = new OpenRouterService(new FakeHttpMessageHandler((_, _) => throw new InvalidOperationException("Should not call OpenRouter without key.")), null);
+                    var gemini = new GeminiService(new FakeHttpMessageHandler((_, _) => new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                    {
+                        Content = new StringContent(fakeGeminiBody, System.Text.Encoding.UTF8, "application/json")
+                    }), "test-gemini-key");
+
+                    var advisor = new AIAdvisorService(
+                        new FallbackAIResponseProvider(openRouter, gemini),
+                        productService,
+                        comparisonService,
+                        compatibilityService);
+
+                    var result = advisor.ProcessMessageAsync(new AIAdvisorRequest { Message = "Recommend a CPU" })
+                        .GetAwaiter().GetResult();
+
+                    if (result.Error != null || result.ValidatedRecommendations.Count != 1)
+                        throw new InvalidOperationException($"Gemini-only fallback failed: {result.Error}");
+                });
+
+                Test("Do not retry or fall back on OpenRouter 401 auth error", () =>
+                {
+                    int openRouterCalls = 0;
+                    bool geminiCalled = false;
+
+                    var openRouter = new OpenRouterService(new FakeHttpMessageHandler((_, _) =>
+                    {
+                        openRouterCalls++;
+                        return new HttpResponseMessage(System.Net.HttpStatusCode.Unauthorized)
+                        {
+                            Content = new StringContent("{\"error\":\"Invalid API key\"}")
+                        };
+                    }), "bad-key");
+
+                    var gemini = new GeminiService(new FakeHttpMessageHandler((_, _) =>
+                    {
+                        geminiCalled = true;
+                        return new HttpResponseMessage(System.Net.HttpStatusCode.OK);
+                    }), "test-gemini-key");
+
+                    var fallback = new FallbackAIResponseProvider(openRouter, gemini);
+                    bool threw = false;
+                    try
+                    {
+                        fallback.GetHardwareRecommendationAsync("Recommend a CPU").GetAwaiter().GetResult();
+                    }
+                    catch (HttpRequestException)
+                    {
+                        threw = true;
+                    }
+
+                    if (!threw || openRouterCalls != 1 || geminiCalled)
+                        throw new InvalidOperationException("Auth error (401) should fail immediately without retries or fallback.");
+                });
+
+                Test("Fallback respects CancellationToken and reports combined error if both fail", () =>
+                {
+                    using var cts = new CancellationTokenSource();
+                    cts.Cancel();
+
+                    bool geminiCalled = false;
+                    var openRouter = new OpenRouterService(new FakeHttpMessageHandler((_, _) => throw new InvalidOperationException("Should not send when cancelled.")), "key");
+                    var gemini = new GeminiService(new FakeHttpMessageHandler((_, _) =>
+                    {
+                        geminiCalled = true;
+                        return new HttpResponseMessage(System.Net.HttpStatusCode.OK);
+                    }), "key");
+
+                    var fallback = new FallbackAIResponseProvider(openRouter, gemini);
+                    bool cancelled = false;
+                    try
+                    {
+                        fallback.GetHardwareRecommendationAsync("Recommend a CPU", cts.Token).GetAwaiter().GetResult();
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        cancelled = true;
+                    }
+
+                    if (!cancelled || geminiCalled)
+                        throw new InvalidOperationException("CancellationToken was not respected.");
+
+                    // Verify clear combined error when both providers fail
+                    var failingOpenRouter = new OpenRouterService(new FakeHttpMessageHandler((_, _) =>
+                        new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable)), "key");
+                    var failingGemini = new GeminiService(new FakeHttpMessageHandler((_, _) =>
+                        new HttpResponseMessage(System.Net.HttpStatusCode.InternalServerError)), "key");
+
+                    var bothFail = new FallbackAIResponseProvider(failingOpenRouter, failingGemini);
+                    try
+                    {
+                        bothFail.GetHardwareRecommendationAsync("Recommend a CPU").GetAwaiter().GetResult();
+                        throw new InvalidOperationException("Expected combined failure exception.");
+                    }
+                    catch (InvalidOperationException ex) when (ex.Message.Contains("OpenRouter") && ex.Message.Contains("Gemini"))
+                    {
+                        // Expected combined error message
+                    }
+                });
+
+                Test("Live Gemini API connectivity (when GEMINI_API_KEY is configured)", () =>
+                {
+                    var gemini = new GeminiService();
+                    if (!gemini.IsConfigured())
+                        throw new NotSupportedException("GEMINI_API_KEY is not configured.");
+
+                    string reply = gemini.GetHardwareRecommendationAsync(
+                        "Reply with a brief JSON object recommending one CPU.")
+                        .GetAwaiter().GetResult();
+
+                    if (string.IsNullOrWhiteSpace(reply))
+                        throw new InvalidOperationException("Gemini API returned an empty response.");
+                });
             }
         }
 
@@ -747,5 +1227,71 @@ public class BackendTestRunner
         results.Add($"TOTAL: {passed} passed, {failed} failed, {skipped} skipped.");
 
         return string.Join(Environment.NewLine, results);
+    }
+
+    private static string GetCategory(Product product) => product switch
+    {
+        Cpu => "cpu",
+        Gpu => "gpu",
+        Motherboard => "motherboard",
+        Ram => "ram",
+        Ssd => "ssd",
+        HardwareForge.Models.Monitor => "monitor",
+        _ => string.Empty
+    };
+}
+
+internal sealed class FakeAIResponseProvider : IAIResponseProvider
+{
+    private readonly string _response;
+
+    public FakeAIResponseProvider(string response)
+    {
+        _response = response;
+    }
+
+    public bool IsConfigured() => true;
+
+    public Task<string> GetHardwareRecommendationAsync(
+        string userQuery,
+        CancellationToken cancellationToken = default) => Task.FromResult(_response);
+}
+
+internal sealed class CapturingAIResponseProvider : IAIResponseProvider
+{
+    private readonly string _response;
+    public List<string> CapturedPrompts { get; } = new();
+
+    public CapturingAIResponseProvider(string response)
+    {
+        _response = response;
+    }
+
+    public bool IsConfigured() => true;
+
+    public Task<string> GetHardwareRecommendationAsync(
+        string userQuery,
+        CancellationToken cancellationToken = default)
+    {
+        CapturedPrompts.Add(userQuery);
+        return Task.FromResult(_response);
+    }
+}
+
+internal sealed class FakeHttpMessageHandler : HttpMessageHandler
+{
+    private readonly Func<HttpRequestMessage, CancellationToken, HttpResponseMessage> _handler;
+
+    public FakeHttpMessageHandler(Func<HttpRequestMessage, CancellationToken, HttpResponseMessage> handler)
+    {
+        _handler = handler;
+    }
+
+    protected override Task<HttpResponseMessage> SendAsync(
+        HttpRequestMessage request,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(_handler(request, cancellationToken));
     }
 }
