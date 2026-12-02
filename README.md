@@ -4,7 +4,7 @@
 
 Bu depo, Yazılım Mühendisliği dersi kapsamında geliştirilen Hardware Forge projesinin kaynak kodlarını içerir.
 
-## Ekran Görüntüleri - - -
+## Ekran Görüntüleri
 
 ## Projenin Amacı
 
@@ -186,30 +186,12 @@ dotnet run --project HardwareForge -- --test-backend
 
 Test runner, mevcut backend testlerini PASS, FAIL ve SKIP olarak raporlar. AI servislerinin canlı bağlantı testi için geçerli API anahtarı ve internet bağlantısı gerekir. Test sayıları çalıştırılan kod sürümüne ve test ortamına göre değişebilir.
 
-## Ekran Görüntüleri
-
-Gerçek uygulama ekran görüntülerini depodaki `screenshots/` klasörüne ekleyin. Önerilen dosyalar:
-
-- `screenshots/home.png`
-- `screenshots/compare.png`
-- `screenshots/my-builds.png`
-- `screenshots/ai-advisor.png`
-
-Markdown görüntü örneği:
-
-```markdown
-![Home](screenshots/home.png)
-![Compare](screenshots/compare.png)
-![My Builds](screenshots/my-builds.png)
-![AI Advisor](screenshots/ai-advisor.png)
-```
-
 ## Geliştirici
 
-- **Ad Soyad:** [Adınızı yazın]
+- **Ad Soyad:** [Enes Zukra]
 - **Üniversite:** Fırat Üniversitesi
 - **Bölüm:** Yazılım Mühendisliği
-- **Ders:** [Ders adını yazın]
+- **Ders:** [Nesne Tabanlı Programlama]
 - **Proje:** Hardware Forge
 - **GitHub:** https://github.com/azekra/Hardware-Forge
 
