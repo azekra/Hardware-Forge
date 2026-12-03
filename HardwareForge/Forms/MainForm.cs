@@ -4,6 +4,9 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
+using DevExpress.XtraBars.Navigation;
+using DevExpress.XtraEditors;
+using ComboBox = System.Windows.Forms.ComboBox;
 using HardwareForge.Data;
 using HardwareForge.Models;
 using HardwareForge.Services;
@@ -26,7 +29,10 @@ namespace HardwareForge
         private DataGridView _productsGrid = null!;
         private Label _statusLabel = null!;
 
-        private Button _compareButton = null!;
+        private AccordionControl _sidebarAccordion = null!;
+        private PanelControl _headerPanel = null!;
+        private LabelControl _headerTitleLabel = null!;
+        private LabelControl _headerSubtitleLabel = null!;
         private ComboBox _compareCategoryBox = null!;
         private ComboBox _firstProductBox = null!;
         private ComboBox _secondProductBox = null!;
@@ -34,7 +40,6 @@ namespace HardwareForge
         private Label _comparisonStatus = null!;
 
         // My Builds page controls.
-        private Button _buildsButton = null!;
         private TextBox _buildNameBox = null!;
         private ComboBox _buildSelector = null!;
         private ComboBox _buildCategoryBox = null!;
@@ -59,56 +64,8 @@ namespace HardwareForge
             _buildReportService = new BuildReportService(_context);
             _compatibilityService = new CompatibilityService(_context);
 
-            // Create the Compare navigation button.
-            _compareButton = new Button
-            {
-                Text = "Compare",
-                Name = "btnCompare",
-                Font = new Font("Segoe UI", 12F, FontStyle.Bold),
-                Location = new Point(0, 130),
-                Size = new Size(SidebarPanel.Width, 59),
-                FlatStyle = FlatStyle.Flat,
-                BackColor = Color.White,
-                ForeColor = Color.Black,
-                Cursor = Cursors.Hand
-            };
-
-            _compareButton.FlatAppearance.BorderSize = 0;
-            SidebarPanel.Controls.Add(_compareButton);
-
-            // Create the My Builds navigation button.
-            _buildsButton = new Button
-            {
-                Text = "My Builds",
-                Name = "btnMyBuilds",
-                Font = new Font("Segoe UI", 12F, FontStyle.Bold),
-                Location = new Point(0, 189),
-                Size = new Size(SidebarPanel.Width, 59),
-                FlatStyle = FlatStyle.Flat,
-                BackColor = Color.White,
-                ForeColor = Color.Black,
-                Cursor = Cursors.Hand
-            };
-
-            _buildsButton.FlatAppearance.BorderSize = 0;
-            SidebarPanel.Controls.Add(_buildsButton);
-
-            // Create the AI Advisor navigation button.
-            var aiAdvisorButton = new Button
-            {
-                Text = "AI Advisor",
-                Name = "btnAIAdvisor",
-                Font = new Font("Segoe UI", 12F, FontStyle.Bold),
-                Location = new Point(0, 248),
-                Size = new Size(SidebarPanel.Width, 59),
-                FlatStyle = FlatStyle.Flat,
-                BackColor = Color.White,
-                ForeColor = Color.Black,
-                Cursor = Cursors.Hand
-            };
-
-            aiAdvisorButton.FlatAppearance.BorderSize = 0;
-            SidebarPanel.Controls.Add(aiAdvisorButton);
+            InitializeSidebarNavigation();
+            InitializeApplicationHeader();
 
             // Create the content area to the right of the sidebar.
             _contentPanel = new Panel
@@ -120,15 +77,152 @@ namespace HardwareForge
 
             PositionContentPanel();
 
-            button1.Click += (_, _) => ShowHomePage();
-            _compareButton.Click += (_, _) => ShowComparePage();
-            _buildsButton.Click += (_, _) => ShowBuildsPage();
-            aiAdvisorButton.Click += (_, _) => ShowAIAdvisorPage();
-
             Resize += (_, _) => PositionContentPanel();
             FormClosed += (_, _) => _context.Dispose();
 
-            ShowHomePage();
+            NavigateToPage("Home");
+        }
+
+        private void InitializeSidebarNavigation()
+        {
+            var navyBg = Color.FromArgb(20, 28, 46);
+            var navyHover = Color.FromArgb(30, 41, 66);
+            var blueAccent = Color.FromArgb(37, 99, 235);
+            var textLight = Color.FromArgb(226, 232, 240);
+
+            SidebarPanel.Controls.Remove(button1);
+            SidebarPanel.BackColor = navyBg;
+            SidebarPanel.Width = 250;
+
+            var logoPanel = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 68,
+                BackColor = navyBg
+            };
+
+            lblLogo.Parent = logoPanel;
+            lblLogo.ForeColor = Color.White;
+            lblLogo.Font = new Font("Segoe UI", 15F, FontStyle.Bold);
+            lblLogo.Location = new Point(18, 18);
+
+            var accentBar = new Panel
+            {
+                Dock = DockStyle.Bottom,
+                Height = 3,
+                BackColor = blueAccent
+            };
+            logoPanel.Controls.Add(accentBar);
+
+            _sidebarAccordion = new AccordionControl
+            {
+                Dock = DockStyle.Fill,
+                ViewType = AccordionControlViewType.Standard,
+                ShowFilterControl = ShowFilterControl.Never,
+                ScrollBarMode = ScrollBarMode.Auto,
+                BackColor = navyBg,
+                ForeColor = textLight,
+                BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder
+            };
+
+            _sidebarAccordion.Appearance.Item.Normal.BackColor = navyBg;
+            _sidebarAccordion.Appearance.Item.Normal.ForeColor = textLight;
+            _sidebarAccordion.Appearance.Item.Normal.Font = new Font("Segoe UI", 11F, FontStyle.Bold);
+            _sidebarAccordion.Appearance.Item.Hovered.BackColor = navyHover;
+            _sidebarAccordion.Appearance.Item.Hovered.ForeColor = Color.White;
+            _sidebarAccordion.Appearance.Item.Pressed.BackColor = blueAccent;
+            _sidebarAccordion.Appearance.Item.Pressed.ForeColor = Color.White;
+
+            var navItems = new[] { "Home", "Compare", "My Builds", "AI Advisor" };
+            foreach (var itemText in navItems)
+            {
+                var element = new AccordionControlElement
+                {
+                    Text = itemText,
+                    Tag = itemText,
+                    Style = ElementStyle.Item
+                };
+                _sidebarAccordion.Elements.Add(element);
+            }
+
+            _sidebarAccordion.ElementClick += (_, e) =>
+            {
+                if (e.Element?.Tag is string pageName)
+                {
+                    NavigateToPage(pageName);
+                }
+            };
+
+            SidebarPanel.Controls.Add(_sidebarAccordion);
+            SidebarPanel.Controls.Add(logoPanel);
+        }
+
+        private void InitializeApplicationHeader()
+        {
+            _headerPanel = new PanelControl
+            {
+                Height = 56,
+                BorderStyle = DevExpress.XtraEditors.Controls.BorderStyles.NoBorder,
+                Appearance = { BackColor = Color.FromArgb(248, 250, 252) }
+            };
+
+            _headerTitleLabel = new LabelControl
+            {
+                Text = "Home",
+                Location = new Point(20, 10),
+                Appearance =
+                {
+                    Font = new Font("Segoe UI", 13F, FontStyle.Bold),
+                    ForeColor = Color.FromArgb(20, 28, 46)
+                }
+            };
+
+            _headerSubtitleLabel = new LabelControl
+            {
+                Text = "Hardware Forge — PC Builder, Compatibility & AI Advisor",
+                Location = new Point(20, 34),
+                Appearance =
+                {
+                    Font = new Font("Segoe UI", 8.5F),
+                    ForeColor = Color.FromArgb(100, 116, 139)
+                }
+            };
+
+            var headerBorder = new Panel
+            {
+                Dock = DockStyle.Bottom,
+                Height = 2,
+                BackColor = Color.FromArgb(37, 99, 235)
+            };
+
+            _headerPanel.Controls.Add(_headerTitleLabel);
+            _headerPanel.Controls.Add(_headerSubtitleLabel);
+            _headerPanel.Controls.Add(headerBorder);
+            Controls.Add(_headerPanel);
+        }
+
+        private void NavigateToPage(string pageName)
+        {
+            if (_headerTitleLabel != null)
+            {
+                _headerTitleLabel.Text = pageName;
+            }
+
+            switch (pageName)
+            {
+                case "Home":
+                    ShowHomePage();
+                    break;
+                case "Compare":
+                    ShowComparePage();
+                    break;
+                case "My Builds":
+                    ShowBuildsPage();
+                    break;
+                case "AI Advisor":
+                    ShowAIAdvisorPage();
+                    break;
+            }
         }
 
         private void Form1_Load(object sender, EventArgs e)
@@ -142,10 +236,21 @@ namespace HardwareForge
             if (_contentPanel == null || SidebarPanel == null)
                 return;
 
-            _contentPanel.Location = new Point(SidebarPanel.Width, 0);
+            int headerHeight = _headerPanel?.Height ?? 0;
+            int contentWidth = Math.Max(100, ClientSize.Width - SidebarPanel.Width);
+
+            if (_headerPanel != null)
+            {
+                _headerPanel.Location = new Point(SidebarPanel.Width, 0);
+                _headerPanel.Size = new Size(contentWidth, headerHeight);
+                _headerPanel.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+                _headerPanel.BringToFront();
+            }
+
+            _contentPanel.Location = new Point(SidebarPanel.Width, headerHeight);
             _contentPanel.Size = new Size(
-                Math.Max(100, ClientSize.Width - SidebarPanel.Width),
-                ClientSize.Height
+                contentWidth,
+                Math.Max(100, ClientSize.Height - headerHeight)
             );
 
             _contentPanel.Anchor =
