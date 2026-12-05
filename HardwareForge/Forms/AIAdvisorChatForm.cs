@@ -175,10 +175,10 @@ namespace HardwareForge
                 Margin = new Padding(5)
             };
 
-            // Input area at bottom with responsive anchoring
+            // Input area at bottom with responsive anchoring (thin, single-line bar)
             var inputPanel = new Panel
             {
-                Height = 105,
+                Height = 60,
                 Width = 860,
                 Dock = DockStyle.Bottom,
                 BackColor = Color.White,
@@ -189,14 +189,14 @@ namespace HardwareForge
             {
                 Text = "Your message (Ctrl+Enter to send):",
                 AutoSize = true,
-                Location = new Point(15, 10)
+                Location = new Point(15, 4)
             };
 
             _messageInput = new TextBox
             {
-                Location = new Point(15, 34),
+                Location = new Point(15, 24),
                 Width = 715,
-                Height = 38,
+                Height = 22,
                 Multiline = true,
                 Font = new Font("Segoe UI", 10),
                 BorderStyle = BorderStyle.FixedSingle,
@@ -208,9 +208,9 @@ namespace HardwareForge
             _sendButton = new Button
             {
                 Text = "Send",
-                Location = new Point(745, 34),
-                Size = new Size(100, 38),
-                Font = new Font("Segoe UI", 10, FontStyle.Bold),
+                Location = new Point(745, 24),
+                Size = new Size(100, 22),
+                Font = new Font("Segoe UI", 9, FontStyle.Bold),
                 BackColor = Color.FromArgb(0, 120, 215),
                 ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat,
@@ -224,9 +224,9 @@ namespace HardwareForge
             {
                 Text = "Processing...",
                 AutoSize = true,
-                Location = new Point(15, 78),
+                Location = new Point(15, 46),
                 ForeColor = Color.Gray,
-                Font = new Font("Segoe UI", 9, FontStyle.Italic),
+                Font = new Font("Segoe UI", 8, FontStyle.Italic),
                 Visible = false
             };
 

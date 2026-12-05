@@ -39,7 +39,7 @@ namespace HardwareForge
         private DataGridView _comparisonGrid = null!;
         private Label _comparisonStatus = null!;
 
-        // My Builds page controls.
+
         private TextBox _buildNameBox = null!;
         private ComboBox _buildSelector = null!;
         private ComboBox _buildCategoryBox = null!;
