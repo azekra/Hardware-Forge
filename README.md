@@ -16,7 +16,7 @@ Bu depo, Yazılım Mühendisliği dersi kapsamında geliştirilen Hardware Forge
 ### Ürünleri karşılaştır
 ![](images/compare.png)
 
-### AI ile F/P bilgisayar topla
+### AI ile F/P sistem topla
 ![](images/aiadvisor.png)
 
 ### Önerileni Sistemlerime Ekle
