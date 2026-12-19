@@ -2,7 +2,7 @@
 
 **Hardware Forge**, bilgisayar donanımlarını incelemek, karşılaştırmak, uyumlu parçalarla bilgisayar toplamak ve yapay zekâ desteğiyle donanım önerileri almak için geliştirilmiş Windows masaüstü uygulamasıdır. Proje, C# ve .NET 10 kullanılarak hazırlanmış; kullanıcı arayüzü DevExpress WinForms bileşenleriyle modern ve düzenli bir görünüme kavuşturulmuştur.
 
-Bu depo, Yazılım Mühendisliği dersi kapsamında geliştirilen Hardware Forge projesinin kaynak kodlarını içerir.
+Bu depo, Nesne Tabanlı Programlama dersi kapsamında geliştirilen Hardware Forge projesinin kaynak kodlarını içerir.
 
 ## Ekran Görüntüleri
 
