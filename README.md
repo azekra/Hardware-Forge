@@ -6,6 +6,27 @@ Bu depo, Yazılım Mühendisliği dersi kapsamında geliştirilen Hardware Forge
 
 ## Ekran Görüntüleri
 
+
+### Ana Sayfa / Ürünler
+![](images/home.png)
+
+### Filtrele ve Sırala
+![](images/sort.png)
+
+### Ürünleri karşılaştır
+![](images/compare.png)
+
+### AI ile F/P bilgisayar topla
+![](images/aiadvisor.png)
+
+### Önerileni Sistemlerime Ekle
+![](images/addbuild.png)
+
+### Sistemlerim
+![](images/mybuild.png)
+
+
+
 ## Projenin Amacı
 
 Bilgisayar toplamak isteyen kullanıcılar çoğu zaman CPU, GPU, anakart, RAM, SSD ve monitör gibi parçaların teknik özelliklerini ayrı ayrı araştırmak zorunda kalır. Hardware Forge bu süreci tek uygulamada toplamayı amaçlar. Kullanıcı ürünleri görüntüleyebilir, karşılaştırabilir, kendi sistemlerini kaydedebilir ve AI Advisor üzerinden doğal dilde öneri isteyebilir.
