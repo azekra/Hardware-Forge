@@ -216,6 +216,3 @@ Test runner, mevcut backend testlerini PASS, FAIL ve SKIP olarak raporlar. AI se
 - **Proje:** Hardware Forge
 - **GitHub:** https://github.com/azekra/Hardware-Forge
 
-## Lisans ve Kullanım
-
-Bu proje eğitim amacıyla hazırlanmıştır. Depoda ayrıca bir açık kaynak lisansı bulunmuyorsa, kaynak kodunun yeniden dağıtımı ve ticari kullanımı için depo sahibinden izin alınmalıdır.
